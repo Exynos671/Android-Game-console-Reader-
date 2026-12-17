@@ -24,17 +24,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: 'npm'
-
-      - name: Setup JDK 21 (required by Capacitor 8 / AGP)
+      - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
-          java-version: '21'
+          java-version: '17'
           cache: 'gradle'
 
       - name: Configure preinstalled Android SDK
@@ -61,15 +55,6 @@ jobs:
           yes | "$SDKMANAGER" --licenses > /dev/null || true
           "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platform-tools"
           echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
-
-      - name: Install npm dependencies
-        run: npm ci
-
-      - name: Build web assets
-        run: npm run build
-
-      - name: Sync Capacitor Android project
-        run: npx cap sync android
 
       - name: Prepare release signing keystore (from repository secrets)
         env:
@@ -122,11 +107,15 @@ jobs:
             echo "::error::Refusing to publish a debuggable (test) APK."
             exit 1
           fi
+          if [[ "$GITHUB_REF" == refs/tags/* && "$SIGNED" != 1 ]]; then
+            echo "::error::Release signing is required for tags."
+            exit 1
+          fi
           if [ "$SIGNED" = "1" ]; then
             "$BT/apksigner" verify --verbose --print-certs "$APK"
           fi
 
-          VERSION=$(node -p "require('./package.json').version")
+          VERSION=$(echo "$BADGING" | head -n 1 | cut -d "'" -f 6)
           cp "$APK" "HandheldReader-${VERSION}.apk"
           sha256sum "HandheldReader-${VERSION}.apk" > "HandheldReader-${VERSION}.apk.sha256"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"

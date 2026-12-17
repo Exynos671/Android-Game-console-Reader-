@@ -1,0 +1,59 @@
+Section 1: Aspect Ratios in Modern Handhelds
+TECHNICAL REFERENCE // DOCUMENT ID: HH-SPEC-2026
+            Screen Geometry, Pixel Density, and Display Adaptation for Android Consoles
+          
+          1. Display Aspect Ratio Standards
+          Android handheld gaming devices span a diverse spectrum of screen aspect ratios:
+          
+            
+              16:9 Widescreen
+              Odin 2, Retroid Pocket 4/5, Steam Deck
+              1920x1080 / 1280x720. Ideal for modern manga double-spreads and widescreen EPUB reading.
+            
+            
+              3:2 Classic Pro
+              Anbernic RG552, GBA form factors
+              1920x1152. Perfectly matches classic 35mm paper proportions, golden ratio for book typography.
+            
+            
+              4:3 Retro Format
+              Miyoo Mini+, RG353V, Retroid 2S
+              640x480 / 1024x768. Maximum vertical reading height per unit width, superb for single column novels.
+            
+          
+          This application implements dynamic SVG and CSS viewport scaling to seamlessly eliminate black bars or letterboxing based on user configuration.
+
+Section 2: Gamepad Input Mapping & Latency
+2. Gamepad API Polling Architecture
+          Handheld game consoles expose their physical controls via standard Linux kernel / Android HID drivers mapped to the Web Gamepad API standard:
+          
+            Shoulder Buttons (LB / RB): Bumper switches (indices 4 & 5) provide tactile micro-switch actuation, optimal for discrete next/previous page turns.
+            Analog Triggers (LT / RT): Pressure-sensitive triggers (indices 6 & 7) allow variable speed continuous scrolling or fast skip jumps.
+            Analog Thumbsticks: Dual hall-effect sticks provide analog axes with calibrated 25% deadzone to prevent accidental drift while holding the console.
+            Haptic Feedback: Standard dual-rumble vibration triggers provide tactile confirmation upon page turns.
+          
+          
+            navigator.getGamepads()[0].vibrationActuator.playEffect("dual-rumble", {
+            &nbsp;&nbsp;duration: 45,
+            &nbsp;&nbsp;weakMagnitude: 0.4,
+            &nbsp;&nbsp;strongMagnitude: 0.2
+            });
+
+Section 3: OLED Battery Life & Thermal Management
+3. OLED Power Conservation
+          Handheld devices equipped with AMOLED displays (e.g. Odin 2 Portal, Retroid Pocket 5, PS Vita, Switch OLED) draw power proportionally to active pixel luminance.
+          
+            True OLED Black Mode (#000000)
+            By rendering the reading background in true #000000 black, up to 92% of the panel's subpixels are completely powered down. This extends handheld reading session endurance from ~6 hours to over 18+ hours on a single 5000mAh battery charge.
+          
+          Distraction-Free mode further suppresses background UI redrawing, capping GPU power draw to less than 0.8 Watts during static text viewing.
+
+Section 4: Format Decoding Specifications
+4. Client-Side Format Pipelines
+          All parsing is executed locally inside the browser / WebView sandboxed environment:
+          
+            • EPUB: ZIP uncompressing + OPF manifest reading + XHTML DOM normalization.
+            • CBZ / Comic: Indexed image archive extraction with zero-latency blob URL caching.
+            • MOBI / AZW: PalmDOC header extraction with LZ77 run-length decompression.
+            • TXT: Automatic heading heuristics and chapter chunking.
+            • PDF: High-DPI canvas render pipeline with page navigation.

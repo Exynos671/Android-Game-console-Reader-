@@ -1,7 +1,9 @@
 {
   "name": "掌上阅读器 Handheld Reader",
-  "description": "为安卓掌机优化的电子书阅读器：EPUB/MOBI 重排逐屏阅读、图片预览与保存、手柄双绑定、分类书架、GBA 点阵主题、黑夜/白天模式。An e-reader for Android handheld consoles with reflowed pagination, image preview/save, dual gamepad bindings, categories, GBA pixel theme and night/day mode.",
-  "version": "3.2.0",
+  "description": "为安卓掌机优化的电子书阅读器：EPUB/MOBI 重排逐屏阅读、图片显示与预览保存、手柄双绑定、全屏书架、GBA 点阵主题、黑夜/白天模式、旧 WebView 颜色兼容。An e-reader for Android handheld consoles with reflowed pagination, image viewing, dual gamepad bindings, single-book shelf, GBA pixel theme and night/day mode.",
+  "version": "3.4.1",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

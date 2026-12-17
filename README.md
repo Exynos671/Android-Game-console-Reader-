@@ -31,6 +31,7 @@ An e-reader built for Android handheld game consoles — EPUB / MOBI / TXT / PDF
 | 版本 | 说明 |
 | --- | --- |
 | v3.4.0 | 全屏书架、批量导入、三击 B 退出、旧 WebView 颜色兼容等 |
+| v3.4.1 | 修复底部控制栏遮挡、双绑定冲突崩溃、书架方向键死路、批量导入焦点错位；CI 自动构建签名 Release APK |
 | v3.3.0 | 界面大小、OLED 屏幕保护、黑夜模式对比、滑杆防误触等 |
 | v3.2.0 | 图片显示方式、双绑定、LB/RB 肩键导航、页码缓存 |
 | v3.1.0 | 精简示例书籍 |
@@ -40,7 +41,7 @@ An e-reader built for Android handheld game consoles — EPUB / MOBI / TXT / PDF
 
 ## 从源码构建 / Build from source
 
-前置：Node.js 18+，JDK 21，Android SDK 36。
+前置：Node.js 22+，JDK 21，Android SDK 36。
 
 ```bash
 # 1. 安装依赖
@@ -59,6 +60,12 @@ cd android
 ```
 
 本地开发：`npm run dev`（默认 http://localhost:3000）。
+
+## 自动发布 / CI
+
+推送 `main` 或创建 Pull Request 时，GitHub Actions 会构建 **Release** 变体（`assembleRelease`，非调试/非 test 版）并上传 `Handheld-Reader-Release-APK` 工件；推送 `v*` 标签时会自动创建 GitHub Release 并附加签名后的 `HandheldReader-<version>.apk` 与 `.sha256`。
+
+CI 的签名密钥库通过仓库 Secrets 注入（`ANDROID_KEYSTORE_BASE64`、`KEYSTORE_PASSWORD`、`KEY_ALIAS`、`KEY_PASSWORD`），不会进入代码仓库。没有配置 Secrets 的 PR 构建会得到未签名的 Release 变体。
 
 > 签名：将你的 keystore 放到 `Release/` 并在 `Release/keystore.properties`
 > 中配置 `storeFile/storePassword/keyAlias/keyPassword`。**这两个文件已被

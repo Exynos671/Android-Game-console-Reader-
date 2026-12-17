@@ -209,6 +209,21 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
     const currentChapter = chapters[book.currentChapterIndex];
     const prevChapter = chapters[Math.max(0, book.currentChapterIndex - 1)];
 
+    // Chapters whose body is essentially one illustration (manga-style EPUB
+    // plate pages) are shown through the image viewer instead of the text
+    // paginator. A chapter that is essentially one illustration is shown in
+    // every reading mode.
+    const singleImageSrc = useMemo(() => {
+      if (isComic || !currentChapter) return null;
+      const probe = extractImagePage(currentChapter.content || '');
+      return probe.src && probe.textChars < 200 ? probe.src : null;
+    }, [isComic, currentChapter]);
+
+    // A single-illustration chapter has exactly one page, regardless of what
+    // the previous text chapter reported as its page count.
+    const effectiveTextPageCount =
+      isPagedText && singleImageSrc ? 1 : Math.max(1, textPageCount);
+
     // Whole-book page counts (per chapter), 0 = not measured yet.
     const [chapterPages, setChapterPages] = useState<number[]>(() => {
       const arr = new Array<number>(Math.max(1, chapters.length)).fill(0);
@@ -253,6 +268,15 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
 
     useEffect(() => {
       if (!isPagedText || textPageCount <= 0) return;
+      if (singleImageSrc) {
+        // Image-only chapters have no text pages. Reset any page index that
+        // may have been inherited from the previous chapter (e.g. via a TOC
+        // jump) and clear the pending "desired page" so it cannot be applied
+        // later when a text chapter remounts the paginator.
+        desiredPageRef.current = null;
+        if (subPage !== 0) setSubPage(0);
+        return;
+      }
       const desired = desiredPageRef.current;
       if (subPage <= textPageCount - 1) {
         if (desired !== null && textPageCount > desired) {
@@ -271,7 +295,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
         desiredPageRef.current = null;
       }
       setSubPage(textPageCount - 1);
-    }, [textPageCount, subPage, isPagedText]);
+    }, [textPageCount, subPage, isPagedText, singleImageSrc]);
 
     // Persist the exact page inside the chapter so reopening resumes there.
     useEffect(() => {
@@ -337,9 +361,18 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
       return () => window.clearTimeout(timer);
     }, [book.id, wholeBookMode, kickBookMeasure]);
 
-    // Invalidate cached whole-book counts when typography changes the reflow.
+    // Invalidate cached whole-book counts when typography changes the reflow,
+    // but NOT on mount: the counts loaded with the book are valid for the
+    // current typography and must survive across openings.
+    const typographySig = `${settings.fontSize}|${settings.lineHeight}|${settings.marginSize}|${settings.fontFamily}`;
+    const typographySigRef = useRef(typographySig);
     useEffect(() => {
+      if (typographySigRef.current === typographySig) return;
+      // Wait until whole-book progress is active; the ref is only updated once
+      // the invalidation has actually been scheduled, so a later switch to
+      // whole-book mode still invalidates stale cached counts.
       if (!wholeBookMode || isComic) return;
+      typographySigRef.current = typographySig;
       const timer = window.setTimeout(() => {
         const zeros = new Array<number>(Math.max(1, chapters.length)).fill(0);
         chapterPagesRef.current = zeros;
@@ -351,7 +384,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
       }, 260);
       return () => window.clearTimeout(timer);
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [settings.fontSize, settings.lineHeight, settings.marginSize, settings.fontFamily]);
+    }, [typographySig, wholeBookMode, isComic]);
 
     const onBookProbeCount = useCallback(
       (chapter: number, count: number) => {
@@ -535,7 +568,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
         return;
       }
 
-      const count = Math.max(1, textPageCount);
+      const count = effectiveTextPageCount;
       if (subPage < count - 1) {
         setSubPage(subPage + 1);
         return;
@@ -558,7 +591,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
       book.currentChapterIndex,
       book.comicPages,
       book.chapters,
-      textPageCount,
+      effectiveTextPageCount,
       subPage,
       onUpdateBook,
     ]);
@@ -594,7 +627,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
         return;
       }
 
-      if (subPage > 0) {
+      if (subPage > 0 && !singleImageSrc) {
         setSubPage(subPage - 1);
         return;
       }
@@ -628,6 +661,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
       book.currentPage,
       book.currentChapterIndex,
       subPage,
+      singleImageSrc,
       onUpdateBook,
     ]);
 
@@ -720,16 +754,6 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
 
     const currentComicPage = book.comicPages?.[book.currentPage - 1];
 
-    // Chapters whose body is essentially one illustration (manga-style EPUB)
-    // are shown through the image viewer instead of the text paginator.
-    // A chapter that is essentially one illustration (manga-style EPUB plate
-    // page) is shown through the image viewer in every reading mode.
-    const singleImageSrc = useMemo(() => {
-      if (isComic || !currentChapter) return null;
-      const probe = extractImagePage(currentChapter.content || '');
-      return probe.src && probe.textChars < 200 ? probe.src : null;
-    }, [isComic, currentChapter]);
-
     const shownImageSrc = isComic
       ? currentComicPage?.imageUrl || null
       : singleImageSrc;
@@ -738,19 +762,24 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
     const displayPage = isComic
       ? book.currentPage
       : isPagedText
-        ? subPage + 1
+        ? singleImageSrc
+          ? 1
+          : subPage + 1
         : book.currentChapterIndex + 1;
     const displayTotal = isComic
       ? totalItems
       : isPagedText
-        ? Math.max(1, textPageCount)
+        ? effectiveTextPageCount
         : totalItems;
     const progressPercent = isComic
       ? Math.round((book.currentPage / totalItems) * 100)
       : isPagedText
         ? Math.round(
             ((book.currentChapterIndex +
-              Math.min(0.999, (subPage + 1) / Math.max(1, textPageCount))) /
+              Math.min(
+                0.999,
+                (singleImageSrc ? 1 : subPage + 1) / effectiveTextPageCount
+              )) /
               Math.max(1, totalItems)) *
               100
           )
@@ -862,11 +891,13 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
     const edgeBottom = 'max(env(safe-area-inset-bottom, 0px), 0.75rem)';
 
     const isPagedCanvas = isPagedText || isSinglePageComic;
+    // The open bottom HUD now has two rows (progress + page buttons) and is
+    // ~5.05rem tall. Reserve 5.5rem so the last page lines are never covered.
     const canvasPadStyle: React.CSSProperties = isPagedCanvas
       ? {
           paddingTop: `calc(2.25rem + ${edgeTop})`,
           paddingBottom: hudVisible
-            ? `calc(3.25rem + ${edgeBottom})`
+            ? `calc(5.5rem + ${edgeBottom})`
             : showStatusStrip
               ? `calc(${stripFontPx + 40}px + ${edgeBottom})`
               : `calc(1.5rem + ${edgeBottom})`,
@@ -874,7 +905,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
       : {
           paddingTop: hudVisible ? `calc(3.5rem + ${edgeTop})` : edgeTop,
           paddingBottom: hudVisible
-            ? `calc(4rem + ${edgeBottom})`
+            ? `calc(5.5rem + ${edgeBottom})`
             : showStatusStrip
               ? `calc(${stripFontPx + 40}px + ${edgeBottom})`
               : edgeBottom,
@@ -894,7 +925,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
     return (
       <div
         data-hh-sub={subPage}
-        data-hh-count={textPageCount}
+        data-hh-count={effectiveTextPageCount}
         data-hh-ch={book.currentChapterIndex}
         data-hh-paged={isPagedText ? 1 : 0}
         data-hh-rp={book.readerPage ?? -1}
@@ -1299,7 +1330,7 @@ export const ReaderView = forwardRef<ReaderViewHandle, ReaderViewProps>(
                           ? false
                           : book.currentPage >= totalItems
                         : isPagedText
-                          ? subPage >= Math.max(1, textPageCount) - 1 &&
+                          ? subPage >= effectiveTextPageCount - 1 &&
                             book.currentChapterIndex >= totalItems - 1
                           : book.currentChapterIndex >= totalItems - 1
                     }

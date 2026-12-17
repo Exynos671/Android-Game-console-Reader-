@@ -79,40 +79,79 @@ function isStaleSample(b: Book): boolean {
   return b.id.startsWith('sample_') && !CURRENT_SAMPLE_IDS.has(b.id);
 }
 
-function withBinding(
+/** Canonical action order, used when resolving binding conflicts. */
+const ALL_READER_ACTIONS: ReaderAction[] = [
+  'nextPage',
+  'prevPage',
+  'scrollDown',
+  'scrollUp',
+  'toggleDistractionFree',
+  'toggleMenu',
+  'toggleToc',
+  'zoomIn',
+  'zoomOut',
+  'toggleTheme',
+  'bookmark',
+  'backToLibrary',
+];
+
+/**
+ * Assign `inputId` to the target action/slot without ever leaving another
+ * action without a primary binding:
+ *  - a conflicting secondary binding is simply cleared;
+ *  - when another action holds the input as its primary, the two primaries are
+ *    swapped so the displaced action receives the target's previous primary;
+ *  - when only a secondary slot is being recorded but the input is another
+ *    action's primary, the target also takes the input as its primary and the
+ *    displaced action receives the target's previous primary.
+ * If no usable primary exists to swap (a corrupted legacy profile), the
+ * displaced primary is left alone rather than becoming empty.
+ */
+function applyBinding(
   profile: ControllerProfile,
-  action: ReaderAction,
-  slot: 'primary' | 'secondary',
+  target: { action: ReaderAction; slot: BindSlot },
   inputId: string
 ): ControllerProfile {
-  const next: ControllerProfile = { ...profile };
-  if (slot === 'secondary') {
-    next.secondaryBindings = { ...(profile.secondaryBindings || {}), [action]: inputId };
-  } else {
-    next.bindings = { ...profile.bindings, [action]: inputId };
-  }
-  return next;
-}
+  const { action, slot } = target;
+  const next: ControllerProfile = {
+    ...profile,
+    bindings: { ...profile.bindings },
+    secondaryBindings: { ...(profile.secondaryBindings || {}) },
+  };
+  const previousPrimary = next.bindings[action];
+  const previousSlotValue =
+    slot === 'primary' ? previousPrimary : next.secondaryBindings[action];
 
-/** Remove every use of `inputId` (other actions) from both binding maps. */
-function clearInputBinding(profile: ControllerProfile, inputId: string): ControllerProfile {
-  const bindings: Record<string, string> = { ...profile.bindings };
-  for (const k of Object.keys(bindings)) {
-    if (bindings[k] === inputId) delete bindings[k];
-  }
-  const sb = { ...(profile.secondaryBindings || {}) };
-  let sbChanged = false;
-  for (const k of Object.keys(sb)) {
-    if (sb[k] === inputId) {
-      delete sb[k];
-      sbChanged = true;
+  for (const other of ALL_READER_ACTIONS) {
+    if (other === action) continue;
+
+    // A secondary use of the input can always be cleared without side effects.
+    if (next.secondaryBindings[other] === inputId) {
+      delete next.secondaryBindings[other];
+    }
+    if (next.bindings[other] !== inputId) continue;
+
+    if (slot === 'primary') {
+      // Swap primaries so the displaced action keeps a usable button.
+      if (previousSlotValue && previousSlotValue !== inputId) {
+        next.bindings[other] = previousSlotValue;
+      }
+    } else if (previousPrimary && previousPrimary !== inputId) {
+      // Target only requested a secondary slot. Hand its previous primary to
+      // the displaced action and let the target take the recorded input as its
+      // primary too, so the displaced action never ends up unbound.
+      next.bindings[other] = previousPrimary;
+      next.bindings[action] = inputId;
     }
   }
-  return {
-    ...profile,
-    bindings: bindings as ControllerProfile['bindings'],
-    secondaryBindings: sbChanged ? sb : profile.secondaryBindings,
-  };
+
+  if (slot === 'primary') {
+    next.bindings[action] = inputId;
+  } else {
+    next.secondaryBindings[action] = inputId;
+  }
+
+  return next;
 }
 
 /** Another action that already uses `inputId` (ignoring `ignoreAction`). */
@@ -625,9 +664,7 @@ export default function App() {
       if (!cur) return cur;
       const prof = profileProbeRef.current;
       if (!prof) return cur;
-      const cleared = clearInputBinding(prof, cur.input);
-      const next = withBinding(cleared, cur.target.action, cur.target.slot, cur.input);
-      updateProfileRef.current(next);
+      updateProfileRef.current(applyBinding(prof, cur.target, cur.input));
       return null;
     });
   }, []);
@@ -664,7 +701,7 @@ export default function App() {
   profileProbeRef.current = profile;
   updateProfileRef.current = updateProfile;
   doRebindRef.current = (action, slot, inputId) => {
-    updateProfile(withBinding(profile, action, slot, inputId));
+    updateProfile(applyBinding(profile, { action, slot }, inputId));
   };
 
   const isDay = settings.uiTheme === 'day';

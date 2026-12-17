@@ -204,12 +204,13 @@ export const LibraryView: React.FC<LibraryViewProps> = ({
   });
   navRef.current = nav;
 
-  // Keep the controller highlight on the carousel book when it changes.
+  // Keep the controller highlight on the displayed carousel book whenever its
+  // identity changes (index switch, filter change, batch import, deletion), so
+  // A/Start always act on the book the user is looking at.
+  const currentBookId = currentBook?.id;
   useEffect(() => {
-    const b = filteredBooks[index];
-    if (b) navRef.current?.setFocusedId(`book:${b.id}`);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index]);
+    if (currentBookId) navRef.current?.setFocusedId(`book:${currentBookId}`);
+  }, [index, currentBookId]);
 
   useEffect(() => {
     return () => {

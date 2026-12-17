@@ -84,7 +84,19 @@ function nearestInDir(items: GridItem[], cur: GridItem, dx: number, dy: number):
     if (dx !== 0 && Math.sign(ddx) !== Math.sign(dx)) continue;
     if (dy !== 0 && Math.sign(ddy) !== Math.sign(dy)) continue;
     if (dx !== 0 && dy === 0 && Math.abs(ddy) > Math.max(60, cur.bottom - cur.top)) continue;
-    if (dy !== 0 && dx === 0 && Math.abs(ddx) > Math.max(140, cur.right - cur.left) * 1.1) continue;
+    if (dy !== 0 && dx === 0) {
+      // A wide item whose centre is far away (e.g. the full-width single-book
+      // card) can still be directly above/below the focused element. A
+      // horizontal overlap means "same column", so allow the move even though
+      // the centre-to-centre distance is large.
+      const overlapsHorizontally = it.left < cur.right && it.right > cur.left;
+      if (
+        !overlapsHorizontally &&
+        Math.abs(ddx) > Math.max(140, cur.right - cur.left) * 1.1
+      ) {
+        continue;
+      }
+    }
     const score =
       (dx !== 0 ? Math.abs(ddx) : 0) * 2 + (dy !== 0 ? Math.abs(ddy) : 0) * 2 +
       Math.abs(ddx) + Math.abs(ddy);

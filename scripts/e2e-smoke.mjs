@@ -155,20 +155,27 @@ async function main() {
   );
   await sleep(400);
   await c.send('Page.reload', { ignoreCache: true });
-  await c.waitFor(`document.querySelectorAll('h3').length > 0`, 20000, 'library');
+  await c.waitFor(`document.querySelectorAll('[data-nav-id^="book:"]').length > 0`, 20000, 'library');
   // Reset persisted reading progress/settings so every run starts fresh.
   await c.evalJS(`localStorage.clear(); true`);
   await c.send('Page.reload', { ignoreCache: true });
-  await c.waitFor(`document.querySelectorAll('h3').length > 0`, 20000, 'library');
-  out.library = await c.evalJS(`document.querySelectorAll('h3').length`);
+  await c.waitFor(`document.querySelectorAll('[data-nav-id^="book:"]').length > 0`, 20000, 'library');
+  out.library = await c.evalJS(`document.querySelectorAll('[data-nav-id^="book:"]').length`);
 
-  // 2. Open "The Time Machine"
+  // Dismiss the first-run tutorial overlay if it is showing.
+  await c.evalJS(`(() => {
+    const b = [...document.querySelectorAll('button')].find((x) => /开始使用|Start Reading|跳过|Skip/.test(x.textContent || ''));
+    if (b) b.click();
+    return true;
+  })()`);
+  await sleep(500);
+
+  // 2. Open "The Time Machine" (v3.4 full-width single-book shelf)
   const opened = await c.evalJS(`(() => {
+    const direct = document.querySelector('[data-nav-id="book:sample_epub_wells"]');
+    if (direct) { direct.click(); return true; }
     const cards = [...document.querySelectorAll('[class*="cursor-pointer"]')];
-    const card = cards.find((el) => {
-      const h = el.querySelector('h3');
-      return h && h.textContent.includes('The Time Machine');
-    });
+    const card = cards.find((el) => /The Time Machine/.test(el.textContent || ''));
     if (!card) return false;
     card.click();
     return true;

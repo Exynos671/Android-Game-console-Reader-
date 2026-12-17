@@ -2,7 +2,8 @@ import React from 'react';
 import { GAMEPAD_INPUTS } from '../services/gamepadService';
 
 interface GamepadButtonBadgeProps {
-  inputId: string;
+  /** Input id from the controller profile. Missing/empty renders a placeholder. */
+  inputId?: string | null;
   isPressed?: boolean;
   size?: 'sm' | 'md' | 'lg';
   className?: string;
@@ -14,12 +15,15 @@ export const GamepadButtonBadge: React.FC<GamepadButtonBadgeProps> = ({
   size = 'md',
   className = '',
 }) => {
-  const info = GAMEPAD_INPUTS[inputId] || {
-    id: inputId,
-    name: inputId,
-    shortName: inputId.replace('button_', 'B').replace('axis_', 'A'),
-    category: 'system' as const,
-  };
+  const normalizedInputId = typeof inputId === 'string' ? inputId.trim() : '';
+  const info = normalizedInputId
+    ? GAMEPAD_INPUTS[normalizedInputId] || {
+        id: normalizedInputId,
+        name: normalizedInputId,
+        shortName: normalizedInputId.replace('button_', 'B').replace('axis_', 'A'),
+        category: 'system' as const,
+      }
+    : { id: '', name: '', shortName: '—', category: 'system' as const };
 
   const getColors = () => {
     switch (info.category) {
@@ -59,7 +63,7 @@ export const GamepadButtonBadge: React.FC<GamepadButtonBadgeProps> = ({
   return (
     <span
       className={`inline-flex items-center justify-center font-mono font-bold uppercase tracking-wider rounded-md border transition-all duration-100 select-none shadow-sm ${sizeClasses[size]} ${getColors()} ${className}`}
-      title={info.name}
+      title={info.name || undefined}
     >
       {info.shortName}
     </span>
